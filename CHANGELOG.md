@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.1.3] - 2026-12-17
+
+### Changed
+- When the pane opens inline instead of beside the transcript, the opening message says why: the classic renderer (pane and clicks need `/tui fullscreen`; Tab and Enter still work) or a terminal under 110 columns. The hint goes only to commands typed at the terminal.
+- When no surface can draw the pane, the message gives Claude Code's reason instead of claiming it opened.
+
 ## [0.1.2] - 2026-11-27
 
 ### Fixed
