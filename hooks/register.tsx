@@ -517,9 +517,18 @@ async function runCommand($: EngineInterface, e: CommandRunInput) {
     await $.ui.close({ id: PANE })
     return {}
   }
-  await $.ui.open({ id: PANE, title: TITLE, focus: true, closeOnEscape: true })
+  const opened = await $.ui.open({ id: PANE, title: TITLE, focus: true, closeOnEscape: true })
   follow($)
-  return { text: 'goZip opened. Type a question; pick the type to steer main instead.' }
+  if (!opened.isPlaced) return { text: `goZip opened, not shown yet: ${opened.reason}` }
+  const where = e.origin.kind === 'composer' ? placement(e.presentation) : ''
+  return { text: `goZip opened${where}. Type a question; pick the type to steer main instead.` }
+}
+
+// Terminal only: Claude Code docks a pane beside the transcript only in fullscreen at 110+ columns, and captures clicks only in fullscreen.
+export function placement({ isFullscreen, columns }: { isFullscreen: boolean; columns: number }) {
+  if (!isFullscreen) return ' below (side pane and clicks need /tui fullscreen at 110+ columns; Tab and Enter work)'
+  if (columns < 110) return ` below (side pane needs 110+ columns, this terminal has ${columns})`
+  return ''
 }
 
 export const register: Register = on => {

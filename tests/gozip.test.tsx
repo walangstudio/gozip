@@ -2,7 +2,7 @@ import { expect, mock, test } from 'claude-code/testing'
 import type { On } from 'claude-code'
 import type { Mounted } from 'claude-code/testing'
 
-import { clean, denyRules, describeTool, digest, forwardText, framePrompt, modelLabel, parseLine, parsePrefix, pathHits, pickClaude, splitLines } from '../hooks/register'
+import { clean, denyRules, describeTool, digest, forwardText, framePrompt, modelLabel, parseLine, parsePrefix, pathHits, pickClaude, placement, splitLines } from '../hooks/register'
 
 const PANE = {
   plugin: 'gozip',
@@ -30,13 +30,13 @@ const engine = (on: On, reply: string[] = [init('side-1'), delta('Main is '), de
   const files = new Map<string, string>()
   on('session.start', (_$, e) => ({ cwd: e.cwd }))
   on('command.register', (_$, e) => ({ value: { command: e.name } }))
-  on('ui.open', () => ({ value: { isPlaced: true } }))
+  on('ui.open', () => ({ value: (gate.unplaced ? { isPlaced: false, reason: gate.unplaced, rows: 0 } : { isPlaced: true }) as never }))
   on('ui.panes', () => ({ value: [] }))
   on('ui.scroll', () => ({}))
   on('ui.focus', () => ({}))
   on('ui.toast', () => ({ value: undefined }))
   const ids = { now: 'main-1' }
-  const gate: { first?: Promise<void>; code?: number; platform?: string; root?: string; isRedactDown?: boolean } = {}
+  const gate: { first?: Promise<void>; code?: number; platform?: string; root?: string; isRedactDown?: boolean; unplaced?: string } = {}
   on('session.id', () => ({ value: ids.now }))
   on('session.info', () => ({ value: { platform: gate.platform ?? 'linux' } as never }))
   on('session.cwd', () => ({ value: gate.root ?? '/projs/api' }))
@@ -108,6 +108,27 @@ test('parsePrefix: >> note, >>> queue, !! interrupt, else the picked kind', () =
   expect(parsePrefix('>> also docs', 'ask')).toEqual({ kind: 'note', text: 'also docs' })
   expect(parsePrefix('!! stop that', 'ask')).toEqual({ kind: 'interrupt', text: 'stop that' })
   expect(parsePrefix('why?', 'note')).toEqual({ kind: 'note', text: 'why?' })
+})
+
+test('placement says why the pane opened inline: classic renderer or under 110 columns', () => {
+  expect(placement({ isFullscreen: true, columns: 162 })).toBe('')
+  expect(placement({ isFullscreen: true, columns: 110 })).toBe('')
+  expect(placement({ isFullscreen: false, columns: 162 })).toBe(' below (side pane and clicks need /tui fullscreen at 110+ columns; Tab and Enter work)')
+  expect(placement({ isFullscreen: true, columns: 109 })).toBe(' below (side pane needs 110+ columns, this terminal has 109)')
+})
+
+test('the open message says why the pane is inline, only to a terminal, and why it is not drawn', async ($, on) => {
+  const { gate } = engine(on)
+  await $.session.start(START)
+  const open = async (origin: 'composer' | 'bridge', presentation = { isFullscreen: false, columns: 162 }) => {
+    const out = await $.command.run({ ...run(''), origin: { kind: origin }, presentation } as never)
+    return out.text
+  }
+  expect(await open('composer')).toMatch(/^goZip opened below \(side pane and clicks need \/tui fullscreen/)
+  expect(await open('composer', { isFullscreen: true, columns: 162 })).toMatch(/^goZip opened\. Type/)
+  expect(await open('bridge')).toMatch(/^goZip opened\. Type/)
+  gate.unplaced = 'no-surface'
+  expect(await open('composer')).toBe('goZip opened, not shown yet: no-surface')
 })
 
 test('digest: only steps since the last answer; null past the cap so the caller re-forks', () => {
